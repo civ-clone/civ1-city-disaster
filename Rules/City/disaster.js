@@ -69,8 +69,7 @@ const getRules = (dependencies = {}) => {
             return happy < unhappy;
         }), new Effect_1.default((city) => {
             var _a;
-            const kind = Disasters_1.DISCONTENT_KINDS[Math.floor(randomNumberGenerator() * 3)], lacking = (ImprovementType) => !(0, city_1.has)(city, ImprovementType, cityImprovementRegistry), demand = (_a = [CityImprovements_1.Temple, CityImprovements_1.Courthouse, CityImprovements_1.Marketplace].find(lacking)) !== null && _a !== void 0 ? _a : ((0, city_1.knows)(city, Advances_1.Religion, playerResearchRegistry) &&
-                lacking(CityImprovements_1.Cathedral)
+            const kind = Disasters_1.DISCONTENT_KINDS[Math.floor(randomNumberGenerator() * 3)], lacking = (ImprovementType) => !(0, city_1.has)(city, ImprovementType, cityImprovementRegistry), demand = (_a = [CityImprovements_1.Temple, CityImprovements_1.Courthouse, CityImprovements_1.Marketplace].find(lacking)) !== null && _a !== void 0 ? _a : ((0, city_1.knows)(city, Advances_1.Religion, playerResearchRegistry) && lacking(CityImprovements_1.Cathedral)
                 ? CityImprovements_1.Cathedral
                 : null);
             plunder(city);
