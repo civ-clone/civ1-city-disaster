@@ -1,0 +1,19 @@
+{
+  "name": "@civ-clone/civ1-city-disaster",
+  "version": "0.1.0",
+  "main": "index.js",
+  "repository": "git@github.com:civ-clone/civ1-city-disaster.git",
+  "keywords": [
+    "typescript",
+    "civilization"
+  ],
+  "author": "dom111 <dom111@users.noreply.github.com>",
+  "license": "MIT",
+  "scripts": {
+    "build": "npm run ts:compile && npm run prettier:format",
+    "prettier:check": "prettier --config .prettierrc --check '**/*.ts'",
+    "prettier:format": "prettier --config .prettierrc '**/*.ts' --write",
+    "test": "ts-mocha ./tests/*.test.ts",
+    "ts:compile": "tsc --build tsconfig.json"
+  }
+}
