@@ -15,5 +15,39 @@
     "prettier:format": "prettier --config .prettierrc '**/*.ts' --write",
     "test": "ts-mocha ./tests/*.test.ts",
     "ts:compile": "tsc --build tsconfig.json"
+  },
+  "dependencies": {
+    "@civ-clone/base-city-happiness": "^0.1.3",
+    "@civ-clone/civ1-city-improvement": "github:civ-clone/civ1-city-improvement",
+    "@civ-clone/civ1-science": "github:civ-clone/civ1-science",
+    "@civ-clone/civ1-world": "github:civ-clone/civ1-world",
+    "@civ-clone/core-city": "^0.1.26",
+    "@civ-clone/core-city-build": "^0.1.24",
+    "@civ-clone/core-city-growth": "^0.1.6",
+    "@civ-clone/core-city-improvement": "^0.1.8",
+    "@civ-clone/core-engine": "^0.1.6",
+    "@civ-clone/core-game": "^0.1.18",
+    "@civ-clone/core-random": "^0.1.2",
+    "@civ-clone/core-rule": "^0.1.11",
+    "@civ-clone/core-science": "^0.1.10",
+    "@civ-clone/core-terrain": "^0.1.4",
+    "@civ-clone/core-turn-based-game": "^0.1.10",
+    "@civ-clone/core-world": "^0.1.26"
+  },
+  "devDependencies": {
+    "@civ-clone/base-city-yield-happiness": "^0.1.0",
+    "@civ-clone/base-city-yield-unhappiness": "^0.1.0",
+    "@civ-clone/civ1-city": "github:civ-clone/civ1-city",
+    "@civ-clone/core-player": "^0.1.10",
+    "@civ-clone/core-wonder": "^0.1.0",
+    "@civ-clone/simple-world-generator": "^0.1.6",
+    "@types/chai": "^4.0.0",
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^16.0.0",
+    "chai": "^4.0.0",
+    "mocha": "^10.0.0",
+    "prettier": "^2.8.8",
+    "ts-mocha": "^10.0.0",
+    "typescript": "^4.0.0"
   }
 }
