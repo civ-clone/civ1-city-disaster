@@ -10,9 +10,9 @@ var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (
     if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
     return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
 };
-var _Disaster_city, _Destruction_improvement, _Depopulation_lost, _Discontent_demand, _Discontent_kind;
+var _Disaster_city, _Destruction_improvement, _Depopulation_lost, _Discontent_demand, _Discontent_kind, _Defection_admired;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Discontent = exports.DISCONTENT_KINDS = exports.Pirates = exports.Fire = exports.Famine = exports.Volcano = exports.Flood = exports.Plague = exports.Earthquake = exports.Depopulation = exports.Destruction = exports.Disaster = void 0;
+exports.Defection = exports.Discontent = exports.DISCONTENT_KINDS = exports.Pirates = exports.Fire = exports.Famine = exports.Volcano = exports.Flood = exports.Plague = exports.Earthquake = exports.Depopulation = exports.Destruction = exports.Disaster = void 0;
 /**
  * What struck a city (civ-clone/web-renderer#150): the cause of any population it loses (`CityGrowth.shrink`), and what
  *  `city:disaster` carries for the notice.
@@ -109,4 +109,20 @@ class Discontent extends Disaster {
 }
 exports.Discontent = Discontent;
 _Discontent_demand = new WeakMap(), _Discontent_kind = new WeakMap();
+/**
+ * Instead of the unrest: the citizens admire a happier city of another civilization, `admired()`, and the city goes
+ *  over to that city's player (civ-clone/web-renderer#123).
+ */
+class Defection extends Disaster {
+    constructor(city, admired) {
+        super(city);
+        _Defection_admired.set(this, void 0);
+        __classPrivateFieldSet(this, _Defection_admired, admired, "f");
+    }
+    admired() {
+        return __classPrivateFieldGet(this, _Defection_admired, "f");
+    }
+}
+exports.Defection = Defection;
+_Defection_admired = new WeakMap();
 //# sourceMappingURL=Disasters.js.map

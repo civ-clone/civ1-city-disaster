@@ -6,6 +6,7 @@ import {
   Courthouse,
   Granary,
   Marketplace,
+  Palace,
   Temple,
 } from '@civ-clone/civ1-city-improvement/CityImprovements';
 import {
@@ -18,6 +19,7 @@ import {
 } from '@civ-clone/civ1-science/Advances';
 import {
   DISCONTENT_KINDS,
+  Defection,
   Depopulation,
   Discontent,
   Disaster,
@@ -51,6 +53,8 @@ import CityDisaster from '../CityDisaster';
 import CityImprovement from '@civ-clone/core-city-improvement/CityImprovement';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
+import { Revolt } from '@civ-clone/civ1-unit/lib/revolt';
+import civ1Distance from '@civ-clone/civ1-world/lib/civ1Distance';
 
 /**
  * Each of v474.05's disasters (civd `CITY.C` ~228 `city_disaster`, civ-clone/web-renderer#150), by the roll of 0 to 9
@@ -67,6 +71,7 @@ export const getRules = (
     cityBuildRegistry,
     cityGrowthRegistry,
     cityImprovementRegistry,
+    cityRegistry,
     engine,
     playerResearchRegistry,
     randomNumberGenerator,
@@ -136,6 +141,75 @@ export const getRules = (
     plunder = (city: City): void => {
       cityGrowthRegistry.getByCity(city).empty();
       cityBuildRegistry.getByCity(city).progress().set(0);
+    },
+    // `town_happy_ones_num - town_unhappy_counts`, from this turn's yields.
+    contentment = (city: City): number => {
+      const [unhappy, , happy] = citizenSummary(
+        calculateCitizenState(
+          cityGrowthRegistry.getByCity(city),
+          city.yields(),
+          specialistRegistry
+        )
+      );
+
+      return happy - unhappy;
+    },
+    /**
+     * The city whose prosperity `city`'s citizens admire, if any (civd `CITY.C` ~381):
+     *
+     *     best_weight = 4;
+     *     best_city = -1;
+     *     if (town_happy_ones_num <= town_unhappy_counts) {
+     *         if (!(townbuf[city].buildings & HAS_PALACE)) {
+     *             if (city_count[townbuf[city].owner] > 3) {
+     *                 other_city = 0;
+     *                 goto check_city;
+     *                 do {
+     *                     dist = map_dist(…city…, …other_city…);
+     *                     city_process(other_city, -1);
+     *                     weight = ((town_happy_ones_num - town_unhappy_counts) << 5) / dist;
+     *                     if (weight > best_weight) {
+     *                         best_weight = weight;
+     *                         best_city = other_city;
+     *                     }
+     *                     other_city++;
+     *     check_city:     ;
+     *                 } while (other_city < 128 && other_city != city && townbuf[other_city].status != -1);
+     *
+     * Only a city with no Palace, whose player has more than 3 cities, looks to another. It weighs the cities in the
+     *  slots before its own, so those founded before it, its own player's among them: each by how many more happy
+     *  citizens than unhappy it has, times 32, over its distance. The best must weigh more than 4, and of two as good
+     *  the earlier is kept. v474.05 also stops at the first empty slot, which a removed city leaves until the next
+     *  city founded fills it; here the cities that stand fill the slots in the order they were founded, as
+     *  `Rules/Turn/start` draws them.
+     */
+    admired = (city: City): City | null => {
+      if (
+        has(city, Palace, cityImprovementRegistry) ||
+        cityRegistry.getByPlayer(city.player()).length <= 3
+      ) {
+        return null;
+      }
+
+      const cities = cityRegistry
+        .entries()
+        .filter((other: City): boolean => !other.destroyed());
+
+      let best: City | null = null,
+        bestWeight = 4;
+
+      for (const other of cities.slice(0, Math.max(cities.indexOf(city), 0))) {
+        const weight = Math.trunc(
+          (contentment(other) * 32) / civ1Distance(city.tile(), other.tile())
+        );
+
+        if (weight > bestWeight) {
+          best = other;
+          bestWeight = weight;
+        }
+      }
+
+      return best;
     };
 
   return [
@@ -222,17 +296,7 @@ export const getRules = (
     new CityDisaster(
       DISCONTENT_RULE,
       rolled(7, 8, 9),
-      new Criterion((city: City): boolean => {
-        const [unhappy, , happy] = citizenSummary(
-          calculateCitizenState(
-            cityGrowthRegistry.getByCity(city),
-            city.yields(),
-            specialistRegistry
-          )
-        );
-
-        return happy < unhappy;
-      }),
+      new Criterion((city: City): boolean => contentment(city) < 0),
       new Effect((city: City): void => {
         const kind = DISCONTENT_KINDS[Math.floor(randomNumberGenerator() * 3)],
           lacking = (ImprovementType: typeof CityImprovement): boolean =>
@@ -245,7 +309,28 @@ export const getRules = (
 
         plunder(city);
 
-        tell(city, new Discontent(city, kind, demand));
+        // `if (townbuf[best_city].owner != townbuf[city].owner)`: the city goes over to the player of the city it
+        //  admires, as one a Diplomat incites does (`city_revolt(city, townbuf[best_city].owner)`, `DIPLOMAT.C` ~326),
+        //  and the unrest isn't told (`msgtext[0] = 0`). civ-clone/web-renderer#123.
+        const best = admired(city);
+
+        if (best === null || best.player() === city.player()) {
+          tell(city, new Discontent(city, kind, demand));
+
+          return;
+        }
+
+        const player = city.player(),
+          admirer = best.player();
+
+        // "Residents of … admire the prosperity of …."
+        tell(city, new Defection(city, best));
+
+        city.capture(admirer, new Revolt(city, best));
+
+        // "… rebel! Civil War in …. … influence suspected.", as civ1-unit tells an incitement: nothing was paid, and
+        //  the city wasn't subverted.
+        engine.emit('city:incited', city, admirer, player, 0, false);
       })
     ),
   ];
