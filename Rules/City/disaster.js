@@ -124,12 +124,15 @@ const getRules = (dependencies = {}) => {
                 ? CityImprovements_1.Cathedral
                 : null);
             plunder(city);
+            // The unrest is told first, as v474.05 tells the city's own player before it weighs the other cities
+            //  (`CITY.C` ~370). It then drops the one line it would have shown a player watching a rival's city
+            //  (`msgtext[0] = 0`); here every disaster is told the same way, and the client decides who hears it.
+            tell(city, new Disasters_1.Discontent(city, kind, demand));
             // `if (townbuf[best_city].owner != townbuf[city].owner)`: the city goes over to the player of the city it
-            //  admires, as one a Diplomat incites does (`city_revolt(city, townbuf[best_city].owner)`, `DIPLOMAT.C` ~326),
-            //  and the unrest isn't told (`msgtext[0] = 0`). civ-clone/web-renderer#123.
+            //  admires, as one a Diplomat incites does (`city_revolt(city, townbuf[best_city].owner)`, `DIPLOMAT.C` ~326).
+            //  civ-clone/web-renderer#123.
             const best = admired(city);
             if (best === null || best.player() === city.player()) {
-                tell(city, new Disasters_1.Discontent(city, kind, demand));
                 return;
             }
             const player = city.player(), admirer = best.player();

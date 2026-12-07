@@ -83,6 +83,8 @@ type SetUpOptions = {
   rolls?: number[];
   happy?: number;
   unhappy?: number;
+  // The world's width; 7 unless a test needs room.
+  width?: number;
 };
 
 const setUp = async ({
@@ -93,6 +95,7 @@ const setUp = async ({
   rolls = [],
   happy = 0,
   unhappy = 0,
+  width = 7,
 }: SetUpOptions = {}) => {
   const ruleRegistry = new RuleRegistry(),
     cityRegistry = new CityRegistry(),
@@ -104,11 +107,11 @@ const setUp = async ({
     world = await new World(
       new Loader(
         7,
-        7,
-        Array.from({ length: 49 }, (_, i): [Terrain] => [
+        width,
+        Array.from({ length: width * 7 }, (_, i): [Terrain] => [
           new (terrain(
-            i % 7,
-            Math.floor(i / 7)
+            i % width,
+            Math.floor(i / width)
           ) as unknown as new () => Terrain)(),
         ])
       ),
@@ -491,6 +494,8 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
       const set = await setUp({ unhappy: 3, happy: 2, ...options }),
         events: unknown[][] = [],
         causes: unknown[] = [],
+        // Everything told and done, in order.
+        order: string[] = [],
         found = async ({
           at: [x, y],
           player = set.city.player(),
@@ -529,9 +534,15 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
         await found(founding);
       }
 
-      set.dependencies.engine.on('city:incited', (...args: unknown[]) =>
-        events.push(args)
+      set.dependencies.engine.on(
+        'city:disaster',
+        (city: City, disaster: Disaster) =>
+          order.push(disaster.constructor.name)
       );
+      set.dependencies.engine.on('city:incited', (...args: unknown[]) => {
+        events.push(args);
+        order.push('city:incited');
+      });
       set.ruleRegistry.register(
         new Captured(
           new Effect(
@@ -542,15 +553,23 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
               cause: unknown
             ): void => {
               causes.push(cause);
+              order.push('captured');
             }
           )
         )
       );
 
-      return { ...set, causes, earlier, events, owner: set.city.player() };
+      return {
+        ...set,
+        causes,
+        earlier,
+        events,
+        order,
+        owner: set.city.player(),
+      };
     };
 
-    it('goes over to the player of a happier city founded before it, instead of the unrest', async (): Promise<void> => {
+    it('goes over to the player of a happier city founded before it, after the unrest is told', async (): Promise<void> => {
       const rival = new Player(),
         {
           causes,
@@ -560,6 +579,7 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
           disasters,
           earlier,
           events,
+          order,
           owner,
           roll,
         } = await among([{ at: [3, 1], player: rival, happy: 1 }]);
@@ -567,9 +587,17 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
       roll(7);
 
       expect(city.player()).equal(rival);
-      expect(disasters).length(1);
-      expect(disasters[0]).instanceOf(Defection);
-      expect((disasters[0] as Defection).admired()).equal(earlier[0]);
+      expect(disasters).length(2);
+      expect(disasters[0]).instanceOf(Discontent);
+      expect(disasters[1]).instanceOf(Defection);
+      expect((disasters[1] as Defection).admired()).equal(earlier[0]);
+      // Told while the city is still its old owner's, then handed over, then told as an incitement is.
+      expect(order).eql([
+        'Discontent',
+        'Defection',
+        'captured',
+        'city:incited',
+      ]);
       expect(events).deep.equal([[city, rival, owner, 0, false]]);
       expect(causes).length(1);
       expect(causes[0]).instanceOf(Revolt);
@@ -639,6 +667,31 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
           [{ at: [0, 0] }, { at: [0, 1] }]
         )
       ));
+
+    it('stays unless the best weighs more than 4, rounded down as v474.05 divides', async (): Promise<void> => {
+      // One more happy citizen than unhappy, 32, over a distance of 8 is 4, and over 7 is 4 too (4.57 rounded down).
+      for (const x of [11, 10]) {
+        await stays(
+          await among(
+            [{ at: [x, 3], player: new Player(), happy: 1 }],
+            undefined,
+            { width: 30 }
+          )
+        );
+      }
+
+      // Over 6 it is 5.
+      const rival = new Player(),
+        near = await among(
+          [{ at: [9, 3], player: rival, happy: 1 }],
+          undefined,
+          { width: 30 }
+        );
+
+      near.roll(7);
+
+      expect(near.city.player()).equal(rival);
+    });
 
     it('stays when no city has more happy citizens than unhappy', async (): Promise<void> =>
       stays(

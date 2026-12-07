@@ -110,8 +110,8 @@ class Discontent extends Disaster {
 exports.Discontent = Discontent;
 _Discontent_demand = new WeakMap(), _Discontent_kind = new WeakMap();
 /**
- * Instead of the unrest: the citizens admire a happier city of another civilization, `admired()`, and the city goes
- *  over to that city's player (civ-clone/web-renderer#123).
+ * After the unrest: the citizens admire a happier city of another civilization, `admired()`, and the city goes over
+ *  to that city's player (civ-clone/web-renderer#123).
  */
 class Defection extends Disaster {
     constructor(city, admired) {

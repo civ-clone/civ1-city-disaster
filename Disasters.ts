@@ -107,8 +107,8 @@ export class Discontent extends Disaster {
 }
 
 /**
- * Instead of the unrest: the citizens admire a happier city of another civilization, `admired()`, and the city goes
- *  over to that city's player (civ-clone/web-renderer#123).
+ * After the unrest: the citizens admire a happier city of another civilization, `admired()`, and the city goes over
+ *  to that city's player (civ-clone/web-renderer#123).
  */
 export class Defection extends Disaster {
   #admired: City;
