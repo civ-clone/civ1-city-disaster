@@ -21,6 +21,7 @@ import {
   Religion,
 } from '@civ-clone/civ1-science/Advances';
 import {
+  Defection,
   Discontent,
   Disaster,
   Earthquake,
@@ -41,6 +42,7 @@ import {
 import strikeRules, { strike, turnCount } from '../Rules/Turn/start';
 import Advance from '@civ-clone/core-science/Advance';
 import AdvanceRegistry from '@civ-clone/core-science/AdvanceRegistry';
+import Captured from '@civ-clone/core-city/Rules/Captured';
 import City from '@civ-clone/core-city/City';
 import CityBuild from '@civ-clone/core-city-build/CityBuild';
 import CityBuildRegistry from '@civ-clone/core-city-build/CityBuildRegistry';
@@ -57,6 +59,7 @@ import Loader from '@civ-clone/simple-world-generator/tests/lib/Loader';
 import Player from '@civ-clone/core-player/Player';
 import PlayerResearch from '@civ-clone/core-science/PlayerResearch';
 import PlayerResearchRegistry from '@civ-clone/core-science/PlayerResearchRegistry';
+import { Revolt, isRevolt } from '@civ-clone/civ1-unit/lib/revolt';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import Start from '@civ-clone/core-turn-based-game/Rules/Start';
 import Terrain from '@civ-clone/core-terrain/Terrain';
@@ -80,6 +83,8 @@ type SetUpOptions = {
   rolls?: number[];
   happy?: number;
   unhappy?: number;
+  // The world's width; 7 unless a test needs room.
+  width?: number;
 };
 
 const setUp = async ({
@@ -90,6 +95,7 @@ const setUp = async ({
   rolls = [],
   happy = 0,
   unhappy = 0,
+  width = 7,
 }: SetUpOptions = {}) => {
   const ruleRegistry = new RuleRegistry(),
     cityRegistry = new CityRegistry(),
@@ -101,11 +107,11 @@ const setUp = async ({
     world = await new World(
       new Loader(
         7,
-        7,
-        Array.from({ length: 49 }, (_, i): [Terrain] => [
+        width,
+        Array.from({ length: width * 7 }, (_, i): [Terrain] => [
           new (terrain(
-            i % 7,
-            Math.floor(i / 7)
+            i % width,
+            Math.floor(i / width)
           ) as unknown as new () => Terrain)(),
         ])
       ),
@@ -469,6 +475,243 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
       expect(disasters).length(0);
       expect(cityBuild.progress().value()).equal(20);
     });
+  });
+
+  describe('7 to 9: a city that admires another (civ-clone/web-renderer#123)', (): void => {
+    type Founding = {
+      at: [number, number];
+      player?: Player;
+      happy?: number;
+      unhappy?: number;
+    };
+
+    // Founds the cities `before` the struck one and those `after` it, the latter its own player's unless said.
+    const among = async (
+      before: Founding[],
+      after: Founding[] = [{ at: [0, 0] }, { at: [0, 1] }, { at: [0, 2] }],
+      options: SetUpOptions = {}
+    ) => {
+      const set = await setUp({ unhappy: 3, happy: 2, ...options }),
+        events: unknown[][] = [],
+        causes: unknown[] = [],
+        // Everything told and done, in order.
+        order: string[] = [],
+        found = async ({
+          at: [x, y],
+          player = set.city.player(),
+          happy = 0,
+          unhappy = 0,
+        }: Founding): Promise<City> => {
+          const city = await setUpCity({
+            size: 4,
+            world: set.world,
+            tile: set.world.get(x, y),
+            player,
+            ruleRegistry: set.ruleRegistry,
+            cityGrowthRegistry: set.cityGrowthRegistry,
+          });
+
+          Object.assign(city, {
+            yields: () => [new Happiness(happy), new Unhappiness(unhappy)],
+          });
+
+          set.cityRegistry.register(city);
+
+          return city;
+        };
+
+      set.cityRegistry.unregister(set.city);
+
+      const earlier: City[] = [];
+
+      for (const founding of before) {
+        earlier.push(await found(founding));
+      }
+
+      set.cityRegistry.register(set.city);
+
+      for (const founding of after) {
+        await found(founding);
+      }
+
+      set.dependencies.engine.on(
+        'city:disaster',
+        (city: City, disaster: Disaster) =>
+          order.push(disaster.constructor.name)
+      );
+      set.dependencies.engine.on('city:incited', (...args: unknown[]) => {
+        events.push(args);
+        order.push('city:incited');
+      });
+      set.ruleRegistry.register(
+        new Captured(
+          new Effect(
+            (
+              city: City,
+              capturer: Player,
+              player: Player,
+              cause: unknown
+            ): void => {
+              causes.push(cause);
+              order.push('captured');
+            }
+          )
+        )
+      );
+
+      return {
+        ...set,
+        causes,
+        earlier,
+        events,
+        order,
+        owner: set.city.player(),
+      };
+    };
+
+    it('goes over to the player of a happier city founded before it, after the unrest is told', async (): Promise<void> => {
+      const rival = new Player(),
+        {
+          causes,
+          city,
+          cityBuild,
+          cityGrowth,
+          disasters,
+          earlier,
+          events,
+          order,
+          owner,
+          roll,
+        } = await among([{ at: [3, 1], player: rival, happy: 1 }]);
+
+      roll(7);
+
+      expect(city.player()).equal(rival);
+      expect(disasters).length(2);
+      expect(disasters[0]).instanceOf(Discontent);
+      expect(disasters[1]).instanceOf(Defection);
+      expect((disasters[1] as Defection).admired()).equal(earlier[0]);
+      // Told while the city is still its old owner's, then handed over, then told as an incitement is.
+      expect(order).eql([
+        'Discontent',
+        'Defection',
+        'captured',
+        'city:incited',
+      ]);
+      expect(events).deep.equal([[city, rival, owner, 0, false]]);
+      expect(causes).length(1);
+      expect(causes[0]).instanceOf(Revolt);
+      expect(isRevolt(causes[0])).true;
+      expect((causes[0] as Revolt).admired()).equal(earlier[0]);
+      // The unrest's losses still fall.
+      expect(cityGrowth.progress().value()).equal(0);
+      expect(cityBuild.progress().value()).equal(0);
+    });
+
+    it('admires the city that weighs the most, its contentment over its distance, and the earlier of two as good', async (): Promise<void> => {
+      const near = new Player(),
+        far = new Player(),
+        // 32 × 1 / 1 against 32 × 2 / 2, then 32 × 3 / 2.
+        level = await among([
+          { at: [3, 1], player: far, happy: 2 },
+          { at: [3, 2], player: near, happy: 1 },
+        ]),
+        better = await among([
+          { at: [3, 2], player: near, happy: 1 },
+          { at: [3, 1], player: far, happy: 3 },
+        ]);
+
+      level.roll(8);
+      better.roll(9);
+
+      expect(level.city.player()).equal(far);
+      expect(better.city.player()).equal(far);
+    });
+
+    const stays = async (
+      set: Awaited<ReturnType<typeof among>>
+    ): Promise<void> => {
+      set.roll(7);
+
+      expect(set.city.player()).equal(set.owner);
+      expect(set.events).length(0);
+      expect(set.causes).length(0);
+      expect(set.disasters).length(1);
+      expect(set.disasters[0]).instanceOf(Discontent);
+    };
+
+    it('stays with a Palace', async (): Promise<void> =>
+      stays(
+        await among(
+          [{ at: [3, 1], player: new Player(), happy: 1 }],
+          undefined,
+          { improvements: [Palace] }
+        )
+      ));
+
+    it('stays when its player has only 3 cities', async (): Promise<void> =>
+      stays(
+        await among(
+          [{ at: [3, 1], player: new Player(), happy: 1 }],
+          [{ at: [0, 0] }, { at: [0, 1] }]
+        )
+      ));
+
+    it("stays when the city it admires most is its own player's", async (): Promise<void> =>
+      stays(
+        await among(
+          [
+            { at: [3, 1], player: new Player(), happy: 1 },
+            { at: [3, 2], happy: 1 },
+          ],
+          [{ at: [0, 0] }, { at: [0, 1] }]
+        )
+      ));
+
+    it('stays unless the best weighs more than 4, rounded down as v474.05 divides', async (): Promise<void> => {
+      // One more happy citizen than unhappy, 32, over a distance of 8 is 4, and over 7 is 4 too (4.57 rounded down).
+      for (const x of [11, 10]) {
+        await stays(
+          await among(
+            [{ at: [x, 3], player: new Player(), happy: 1 }],
+            undefined,
+            { width: 30 }
+          )
+        );
+      }
+
+      // Over 6 it is 5.
+      const rival = new Player(),
+        near = await among(
+          [{ at: [9, 3], player: rival, happy: 1 }],
+          undefined,
+          { width: 30 }
+        );
+
+      near.roll(7);
+
+      expect(near.city.player()).equal(rival);
+    });
+
+    it('stays when no city has more happy citizens than unhappy', async (): Promise<void> =>
+      stays(
+        await among([
+          { at: [3, 1], player: new Player(), happy: 2, unhappy: 2 },
+        ])
+      ));
+
+    it('never looks to a city founded after it', async (): Promise<void> =>
+      stays(
+        await among(
+          [],
+          [
+            { at: [0, 0] },
+            { at: [0, 1] },
+            { at: [0, 2] },
+            { at: [3, 1], player: new Player(), happy: 3 },
+          ]
+        )
+      ));
   });
 
   describe('the draw', (): void => {
