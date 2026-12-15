@@ -157,6 +157,7 @@ const setUp = async ({
       playerResearchRegistry,
       randomNumberGenerator: (): number => rolls.shift() ?? 0.99,
       ruleRegistry,
+      specialistRegistry,
     };
 
   cityRegistry.register(city);
