@@ -67,7 +67,15 @@ import Turn from '@civ-clone/core-turn-based-game/Turn';
 import Unhappiness from '@civ-clone/base-city-yield-unhappiness/Unhappiness';
 import World from '@civ-clone/core-world/World';
 import Wonder from '@civ-clone/core-wonder/Wonder';
+import PlayerWorldRegistry from '@civ-clone/core-player-world/PlayerWorldRegistry';
+import SpecialistRegistry from '@civ-clone/core-city/SpecialistRegistry';
+import WorkedTileRegistry from '@civ-clone/core-city/WorkedTileRegistry';
+import {
+  assignWorkers,
+  citizenCount,
+} from '@civ-clone/civ1-city/lib/assignWorkers';
 import disasterRules from '../Rules/City/disaster';
+import { getRules as shrinkRules } from '@civ-clone/civ1-city/Rules/City/shrink';
 import { expect } from 'chai';
 import setUpCity from '@civ-clone/civ1-city/tests/lib/setUpCity';
 
@@ -85,6 +93,8 @@ type SetUpOptions = {
   unhappy?: number;
   // The world's width; 7 unless a test needs room.
   width?: number;
+  // Whether civ1-city's Shrink rules run, and the city's citizens are placed on its tiles first.
+  workers?: boolean;
 };
 
 const setUp = async ({
@@ -96,8 +106,12 @@ const setUp = async ({
   happy = 0,
   unhappy = 0,
   width = 7,
+  workers = false,
 }: SetUpOptions = {}) => {
   const ruleRegistry = new RuleRegistry(),
+    playerWorldRegistry = new PlayerWorldRegistry(),
+    specialistRegistry = new SpecialistRegistry(),
+    workedTileRegistry = new WorkedTileRegistry(),
     cityRegistry = new CityRegistry(),
     cityBuildRegistry = new CityBuildRegistry(),
     cityGrowthRegistry = new CityGrowthRegistry(),
@@ -124,6 +138,8 @@ const setUp = async ({
       tile: world.get(3, 3),
       ruleRegistry,
       cityGrowthRegistry,
+      playerWorldRegistry,
+      workedTileRegistry,
     }),
     playerResearch = new PlayerResearch(
       city.player(),
@@ -141,6 +157,7 @@ const setUp = async ({
       playerResearchRegistry,
       randomNumberGenerator: (): number => rolls.shift() ?? 0.99,
       ruleRegistry,
+      specialistRegistry,
     };
 
   cityRegistry.register(city);
@@ -168,6 +185,28 @@ const setUp = async ({
 
   ruleRegistry.register(...disasterRules(dependencies));
 
+  if (workers) {
+    ruleRegistry.register(
+      ...shrinkRules(
+        cityGrowthRegistry,
+        playerWorldRegistry,
+        workedTileRegistry,
+        specialistRegistry,
+        engine
+      )
+    );
+
+    assignWorkers(
+      city,
+      playerWorldRegistry,
+      cityGrowthRegistry,
+      workedTileRegistry,
+      specialistRegistry,
+      undefined,
+      ruleRegistry
+    );
+  }
+
   return {
     city,
     cityBuild,
@@ -181,7 +220,10 @@ const setUp = async ({
       cityImprovementRegistry
         .getByCity(city)
         .map((improvement) => improvement.constructor.name),
+    citizens: (): number =>
+      citizenCount(city, workedTileRegistry, specialistRegistry),
     roll: (roll: number) => ruleRegistry.process(CityDisaster, city, roll),
+    workedTiles: (): number => workedTileRegistry.getByCity(city).length,
     ruleRegistry,
     world,
   };
@@ -821,5 +863,24 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
     roll(0);
 
     expect(remaining()).deep.equal(['AWonder']);
+  });
+
+  // civ-clone/web-renderer#1657: through civ1-city's own Shrink rules, each citizen a disaster kills leaves their tile.
+  it("frees each lost citizen's worked tile, with civ1-city's Shrink rules", async (): Promise<void> => {
+    const { citizens, cityGrowth, roll, workedTiles } = await setUp({
+      advances: [Construction],
+      size: 9,
+      workers: true,
+    });
+
+    const before = workedTiles();
+
+    expect(citizens()).equal(10);
+
+    roll(1);
+
+    expect(cityGrowth.size()).equal(7);
+    expect(citizens()).equal(8);
+    expect(workedTiles()).equal(before - 2);
   });
 });
