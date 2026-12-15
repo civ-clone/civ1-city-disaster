@@ -1,7 +1,7 @@
 "use strict";
 /**
- * The ids of this package's rules, so a rule set can name them (civ1-enhanced's "City disasters" set holds them all).
- *  civ-clone/web-renderer#150.
+ * The ids of this package's rules, so a rule set can name them: civ1-enhanced's `NO_CITY_DISASTERS` set, on to start
+ *  with, supersedes them all (civ-clone/web-renderer#150).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DISASTER_RULES = exports.DISCONTENT_RULE = exports.PIRATES_RULE = exports.FIRE_RULE = exports.FAMINE_RULE = exports.VOLCANO_RULE = exports.FLOOD_RULE = exports.PLAGUE_RULE = exports.EARTHQUAKE_RULE = exports.DISASTER_RULE = void 0;
