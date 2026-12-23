@@ -43,6 +43,7 @@ import strikeRules, { strike, turnCount } from '../Rules/Turn/start';
 import Advance from '@civ-clone/core-science/Advance';
 import AdvanceRegistry from '@civ-clone/core-science/AdvanceRegistry';
 import Captured from '@civ-clone/core-city/Rules/Captured';
+import CanGainCity from '@civ-clone/core-city/Rules/CanGainCity';
 import City from '@civ-clone/core-city/City';
 import CityBuild from '@civ-clone/core-city-build/CityBuild';
 import CityBuildRegistry from '@civ-clone/core-city-build/CityBuildRegistry';
@@ -681,6 +682,24 @@ describe('city disasters (civ-clone/web-renderer#150)', (): void => {
       expect(set.disasters).length(1);
       expect(set.disasters[0]).instanceOf(Discontent);
     };
+
+    it('admires no one who can’t have it, and the next best instead', async (): Promise<void> => {
+      const held = new Player(),
+        other = new Player(),
+        set = await among([
+          { at: [3, 2], player: other, happy: 1 },
+          { at: [3, 1], player: held, happy: 3 },
+        ]);
+
+      set.ruleRegistry.register(
+        new CanGainCity(
+          new Effect((city: City, player: Player): boolean => player !== held)
+        )
+      );
+      set.roll(9);
+
+      expect(set.city.player()).equal(other);
+    });
 
     it('stays with a Palace', async (): Promise<void> =>
       stays(

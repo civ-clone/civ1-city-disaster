@@ -13,6 +13,7 @@ const CityDisaster_1 = require("../CityDisaster");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const revolt_1 = require("@civ-clone/civ1-unit/lib/revolt");
+const canGainCity_1 = require("@civ-clone/core-city/lib/canGainCity");
 const civ1Distance_1 = require("@civ-clone/civ1-world/lib/civ1Distance");
 /**
  * Each of v474.05's disasters (civd `CITY.C` ~228 `city_disaster`, civ-clone/web-renderer#150), by the roll of 0 to 9
@@ -23,7 +24,7 @@ const civ1Distance_1 = require("@civ-clone/civ1-world/lib/civ1Distance");
  *  could have built it, and to lack the improvement. Their losses come off a city of 5 or more, so always at least 1.
  */
 const getRules = (dependencies = {}) => {
-    const { cityBuildRegistry, cityGrowthRegistry, cityImprovementRegistry, cityRegistry, engine, playerResearchRegistry, randomNumberGenerator, specialistRegistry, } = (0, dependencies_1.withDefaults)(dependencies);
+    const { cityBuildRegistry, cityGrowthRegistry, cityImprovementRegistry, cityRegistry, engine, playerResearchRegistry, randomNumberGenerator, ruleRegistry, specialistRegistry, } = (0, dependencies_1.withDefaults)(dependencies);
     const rolled = (...rolls) => new Criterion_1.default((city, roll) => rolls.includes(roll)), lacks = (ImprovementType) => new Criterion_1.default((city) => !(0, city_1.has)(city, ImprovementType, cityImprovementRegistry)), knowing = (AdvanceType) => new Criterion_1.default((city) => (0, city_1.knows)(city, AdvanceType, playerResearchRegistry)), nearTo = (TerrainType) => new Criterion_1.default((city) => (0, city_1.near)(city, TerrainType)), tell = (city, disaster) => engine.emit('city:disaster', city, disaster), 
     // `size -= size / divisor`, one citizen at a time, so civ1-city's `Shrink` rules release each worker.
     depopulate = (city, divisor, DisasterType) => {
@@ -87,7 +88,10 @@ const getRules = (dependencies = {}) => {
         let best = null, bestWeight = 4;
         for (const other of cities.slice(0, Math.max(cities.indexOf(city), 0))) {
             const weight = Math.trunc((contentment(other) * 32) / (0, civ1Distance_1.default)(city.tile(), other.tile()));
-            if (weight > bestWeight) {
+            // One whose player can't have the city (`CanGainCity`) isn't admired: with no such rule, any may be.
+            if (weight > bestWeight &&
+                (other.player() === city.player() ||
+                    (0, canGainCity_1.default)(city, other.player(), ruleRegistry))) {
                 best = other;
                 bestWeight = weight;
             }

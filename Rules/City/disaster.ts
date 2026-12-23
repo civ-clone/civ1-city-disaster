@@ -54,6 +54,7 @@ import CityImprovement from '@civ-clone/core-city-improvement/CityImprovement';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import { Revolt } from '@civ-clone/civ1-unit/lib/revolt';
+import canGainCity from '@civ-clone/core-city/lib/canGainCity';
 import civ1Distance from '@civ-clone/civ1-world/lib/civ1Distance';
 
 /**
@@ -75,6 +76,7 @@ export const getRules = (
     engine,
     playerResearchRegistry,
     randomNumberGenerator,
+    ruleRegistry,
     specialistRegistry,
   } = withDefaults(dependencies);
 
@@ -203,7 +205,12 @@ export const getRules = (
           (contentment(other) * 32) / civ1Distance(city.tile(), other.tile())
         );
 
-        if (weight > bestWeight) {
+        // One whose player can't have the city (`CanGainCity`) isn't admired: with no such rule, any may be.
+        if (
+          weight > bestWeight &&
+          (other.player() === city.player() ||
+            canGainCity(city, other.player(), ruleRegistry))
+        ) {
           best = other;
           bestWeight = weight;
         }
